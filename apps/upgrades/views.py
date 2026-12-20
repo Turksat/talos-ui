@@ -33,8 +33,8 @@ def image_upgrade(request):
         job.celery_task_id = task.id
         job.save(update_fields=['celery_task_id'])
 
-        messages.success(request, f'Image upgrade job #{job.pk} started.')
-        return redirect('upgrades:job_detail', pk=job.pk)
+        messages.success(request, f'Image upgrade job {job.uuid} started.')
+        return redirect('upgrades:job_detail', uuid=job.uuid)
 
     return render(request, 'upgrades/image_upgrade.html', {'form': form})
 
@@ -58,8 +58,8 @@ def k8s_upgrade(request):
         job.celery_task_id = task.id
         job.save(update_fields=['celery_task_id'])
 
-        messages.success(request, f'K8s upgrade job #{job.pk} started.')
-        return redirect('upgrades:job_detail', pk=job.pk)
+        messages.success(request, f'K8s upgrade job {job.uuid} started.')
+        return redirect('upgrades:job_detail', uuid=job.uuid)
 
     return render(request, 'upgrades/k8s_upgrade.html', {'form': form})
 
@@ -71,15 +71,15 @@ def job_list(request):
 
 
 @login_required
-def job_detail(request, pk):
-    job = get_object_or_404(UpgradeJob, pk=pk)
+def job_detail(request, uuid):
+    job = get_object_or_404(UpgradeJob, uuid=uuid)
     return render(request, 'upgrades/job_detail.html', {'job': job})
 
 
 @login_required
-def job_status_api(request, pk):
+def job_status_api(request, uuid):
     """JSON API for polling job status."""
-    job = get_object_or_404(UpgradeJob, pk=pk)
+    job = get_object_or_404(UpgradeJob, uuid=uuid)
     return JsonResponse({
         'status': job.status,
         'logs': job.logs,
@@ -88,7 +88,7 @@ def job_status_api(request, pk):
 
 
 @login_required
-def get_cluster_nodes(request, cluster_pk):
+def get_cluster_nodes(request, cluster_uuid):
     """AJAX: return nodes for a cluster (used by upgrade forms)."""
-    nodes = Node.objects.filter(cluster_id=cluster_pk).values('id', 'ip_address', 'hostname', 'role')
+    nodes = Node.objects.filter(cluster__uuid=cluster_uuid, cluster__is_active=True).values('uuid', 'ip_address', 'hostname', 'role')
     return JsonResponse({'nodes': list(nodes)})

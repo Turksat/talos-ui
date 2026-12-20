@@ -1,11 +1,13 @@
 import re
+import uuid
+
 from django import forms
 from apps.clusters.models import Cluster, Node
 from .models import UpgradeJob
 
 
 class ImageUpgradeForm(forms.Form):
-    cluster = forms.ModelChoiceField(queryset=Cluster.objects.filter(is_active=True))
+    cluster = forms.ModelChoiceField(queryset=Cluster.objects.filter(is_active=True), to_field_name='uuid')
     image_url = forms.CharField(
         max_length=500,
         help_text='e.g. ghcr.io/siderolabs/installer:v1.8.0',
@@ -14,6 +16,7 @@ class ImageUpgradeForm(forms.Form):
     target_nodes = forms.ModelMultipleChoiceField(
         queryset=Node.objects.none(),
         required=False,
+        to_field_name='uuid',
         help_text='Leave empty to upgrade all nodes in the cluster.',
         widget=forms.CheckboxSelectMultiple,
     )
@@ -22,10 +25,13 @@ class ImageUpgradeForm(forms.Form):
         super().__init__(*args, **kwargs)
         if 'cluster' in self.data:
             try:
-                cluster_id = int(self.data.get('cluster'))
-                self.fields['target_nodes'].queryset = Node.objects.filter(cluster_id=cluster_id)
-            except (ValueError, TypeError):
-                pass
+                cluster_uuid = uuid.UUID(str(self.data.get('cluster')))
+            except (ValueError, TypeError, AttributeError):
+                cluster_uuid = None
+            if cluster_uuid:
+                self.fields['target_nodes'].queryset = Node.objects.filter(
+                    cluster__uuid=cluster_uuid, cluster__is_active=True
+                )
         elif self.initial.get('cluster'):
             self.fields['target_nodes'].queryset = Node.objects.filter(
                 cluster=self.initial['cluster']
@@ -34,7 +40,8 @@ class ImageUpgradeForm(forms.Form):
     def clean_image_url(self):
         url = self.cleaned_data.get('image_url', '').strip()
         # Validate format: registry/image:tag
-        if not re.match(r'^[\w.\-/]+:[\w.\-]+$', url):
+        # Must not start with '-' so it can never be parsed as a CLI flag.
+        if not re.match(r'^[\w.][\w.\-/]*:[\w.\-]+$', url):
             raise forms.ValidationError(
                 'Invalid image URL format. Expected: registry/image:tag'
             )
@@ -42,7 +49,7 @@ class ImageUpgradeForm(forms.Form):
 
 
 class K8sUpgradeForm(forms.Form):
-    cluster = forms.ModelChoiceField(queryset=Cluster.objects.filter(is_active=True))
+    cluster = forms.ModelChoiceField(queryset=Cluster.objects.filter(is_active=True), to_field_name='uuid')
     target_version = forms.CharField(
         max_length=20,
         help_text='e.g. 1.35.1 or 1.36.0',

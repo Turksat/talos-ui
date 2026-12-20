@@ -10,12 +10,14 @@
     <div class="card h-100">
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-diagram-3 me-1 text-primary"></i> {{ cluster.name }}</span>
-        <form method="post" action="{% url 'clusters:refresh' cluster.pk %}" class="d-inline">
+        {% if user.profile.is_operator %}
+        <form method="post" action="{% url 'clusters:refresh' cluster.uuid %}" class="d-inline">
           {% csrf_token %}
           <button type="submit" class="btn btn-sm btn-outline-secondary" title="Refresh nodes" aria-label="Refresh nodes for {{ cluster.name }}">
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
           </button>
         </form>
+        {% endif %}
       </div>
       <div class="card-body">
         <p class="text-muted small mb-1">{{ cluster.endpoint }}</p>
@@ -46,7 +48,7 @@
         </div>
       </div>
       <div class="card-footer text-end">
-        <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-sm btn-primary">
+        <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-sm btn-primary">
           View Details <i class="bi bi-arrow-right"></i>
         </a>
       </div>

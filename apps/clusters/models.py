@@ -1,8 +1,11 @@
+import uuid
+
 from django.db import models
 from django.contrib.auth.models import User
 
 
 class Cluster(models.Model):
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=200)
     endpoint = models.CharField(max_length=500, help_text='Talos API endpoint: IP or IP:port (e.g. 192.168.1.10 or 192.168.1.10:50000)')
     talosconfig_content = models.TextField(help_text='Paste your talosconfig YAML here')
@@ -26,6 +29,7 @@ class Node(models.Model):
         (ROLE_WORKER, 'Worker'),
     ]
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     cluster = models.ForeignKey(Cluster, on_delete=models.CASCADE, related_name='nodes')
     ip_address = models.GenericIPAddressField()
     hostname = models.CharField(max_length=200, blank=True)

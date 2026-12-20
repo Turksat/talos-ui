@@ -35,20 +35,20 @@
           <i class="bi bi-calendar me-1"></i> Added {{ cluster.created_at|date:"Y-m-d" }}
         </p>
         <div class="d-flex gap-2">
-          <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-sm btn-primary">
+          <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-sm btn-primary">
             <i class="bi bi-eye"></i> View
           </a>
           {% if user.profile.is_admin %}
-          <a href="{% url 'clusters:edit' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+          <a href="{% url 'clusters:edit' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
             <i class="bi bi-pencil"></i> Edit
           </a>
-          <form method="post" action="{% url 'clusters:refresh' cluster.pk %}" class="d-inline">
+          <form method="post" action="{% url 'clusters:refresh' cluster.uuid %}" class="d-inline">
             {% csrf_token %}
             <button type="submit" class="btn btn-sm btn-outline-info">
               <i class="bi bi-arrow-clockwise"></i> Refresh
             </button>
           </form>
-          <a href="{% url 'clusters:delete' cluster.pk %}" class="btn btn-sm btn-outline-danger">
+          <a href="{% url 'clusters:delete' cluster.uuid %}" class="btn btn-sm btn-outline-danger">
             <i class="bi bi-trash"></i> Delete
           </a>
           {% endif %}

@@ -1,3 +1,4 @@
+import uuid
 from unittest.mock import patch, MagicMock, call
 
 from django.test import TestCase, Client, override_settings
@@ -133,14 +134,14 @@ class ImageUpgradeFormTest(TestCase):
 
     def test_valid_image_url(self):
         form = ImageUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'image_url': 'ghcr.io/siderolabs/installer:v1.8.0',
         })
         self.assertTrue(form.is_valid(), form.errors)
 
     def test_invalid_image_url_no_tag(self):
         form = ImageUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'image_url': 'ghcr.io/siderolabs/installer',
         })
         self.assertFalse(form.is_valid())
@@ -148,13 +149,13 @@ class ImageUpgradeFormTest(TestCase):
 
     def test_invalid_image_url_spaces(self):
         form = ImageUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'image_url': 'bad url with spaces:tag',
         })
         self.assertFalse(form.is_valid())
 
     def test_missing_image_url(self):
-        form = ImageUpgradeForm(data={'cluster': self.cluster.pk})
+        form = ImageUpgradeForm(data={'cluster': self.cluster.uuid})
         self.assertFalse(form.is_valid())
         self.assertIn('image_url', form.errors)
 
@@ -171,14 +172,14 @@ class K8sUpgradeFormTest(TestCase):
 
     def test_valid_version(self):
         form = K8sUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'target_version': '1.32.0',
         })
         self.assertTrue(form.is_valid(), form.errors)
 
     def test_valid_version_with_v_prefix(self):
         form = K8sUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'target_version': 'v1.32.0',
         })
         self.assertTrue(form.is_valid(), form.errors)
@@ -186,7 +187,7 @@ class K8sUpgradeFormTest(TestCase):
 
     def test_invalid_version_format_missing_patch(self):
         form = K8sUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'target_version': '1.32',
         })
         self.assertFalse(form.is_valid())
@@ -194,13 +195,13 @@ class K8sUpgradeFormTest(TestCase):
 
     def test_invalid_version_text(self):
         form = K8sUpgradeForm(data={
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'target_version': 'latest',
         })
         self.assertFalse(form.is_valid())
 
     def test_missing_version(self):
-        form = K8sUpgradeForm(data={'cluster': self.cluster.pk})
+        form = K8sUpgradeForm(data={'cluster': self.cluster.uuid})
         self.assertFalse(form.is_valid())
         self.assertIn('target_version', form.errors)
 
@@ -485,7 +486,7 @@ class UpgradeViewTest(TestCase):
         mock_task.delay.return_value = MagicMock(id='celery-task-id')
         self.client.login(username='operator_u', password='pass')
         response = self.client.post(reverse('upgrades:image'), {
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'image_url': 'ghcr.io/siderolabs/installer:v1.8.0',
         }, follow=True)
         self.assertEqual(response.status_code, 200)
@@ -497,7 +498,7 @@ class UpgradeViewTest(TestCase):
     def test_image_upgrade_post_invalid_url_no_job(self, mock_task):
         self.client.login(username='operator_u', password='pass')
         response = self.client.post(reverse('upgrades:image'), {
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'image_url': 'no-tag-here',
         })
         self.assertEqual(response.status_code, 200)
@@ -517,7 +518,7 @@ class UpgradeViewTest(TestCase):
         mock_task.delay.return_value = MagicMock(id='celery-task-id-2')
         self.client.login(username='operator_u', password='pass')
         response = self.client.post(reverse('upgrades:k8s'), {
-            'cluster': self.cluster.pk,
+            'cluster': self.cluster.uuid,
             'target_version': '1.32.0',
         }, follow=True)
         self.assertEqual(response.status_code, 200)
@@ -532,7 +533,7 @@ class UpgradeViewTest(TestCase):
 
     def test_upgrade_job_detail_404_unknown(self):
         self.client.login(username='operator_u', password='pass')
-        response = self.client.get(reverse('upgrades:job_detail', args=[9999]))
+        response = self.client.get(reverse('upgrades:job_detail', args=[uuid.uuid4()]))
         self.assertEqual(response.status_code, 404)
 
     def test_upgrade_job_status_api(self):
@@ -544,7 +545,7 @@ class UpgradeViewTest(TestCase):
             status=UpgradeJob.STATUS_RUNNING,
         )
         self.client.login(username='operator_u', password='pass')
-        response = self.client.get(reverse('upgrades:job_status_api', args=[job.pk]))
+        response = self.client.get(reverse('upgrades:job_status_api', args=[job.uuid]))
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn('status', data)
@@ -554,10 +555,18 @@ class UpgradeViewTest(TestCase):
         make_node(self.cluster)
         self.client.login(username='operator_u', password='pass')
         response = self.client.get(
-            reverse('upgrades:cluster_nodes_api', args=[self.cluster.pk])
+            reverse('upgrades:cluster_nodes_api', args=[self.cluster.uuid])
         )
         self.assertEqual(response.status_code, 200)
         data = response.json()
         # API returns either a list or a dict with a 'nodes' key
         nodes = data if isinstance(data, list) else data.get('nodes', data)
         self.assertTrue(len(nodes) > 0)
+
+
+class ImageUrlInjectionTest(TestCase):
+    def test_image_url_cannot_start_with_dash(self):
+        from apps.upgrades.forms import ImageUpgradeForm
+        form = ImageUpgradeForm(data={'image_url': '--insecure:latest'})
+        form.is_valid()
+        self.assertIn('image_url', form.errors)

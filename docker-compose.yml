@@ -23,13 +23,18 @@ services:
       - sqlite_data:/app/data
       - static_files:/app/staticfiles
     environment:
-      DJANGO_SETTINGS_MODULE: talos_dashboard.settings.development
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-*}
+      DJANGO_SETTINGS_MODULE: talos_dashboard.settings.production
+      # Required — no insecure defaults. Put them in a .env file next to this compose file.
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (50+ random chars)}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS (comma-separated host names)}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      # Set to false only for an isolated plain-HTTP lab setup.
+      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-true}
+      DJANGO_BEHIND_PROXY: ${DJANGO_BEHIND_PROXY:-false}
       REDIS_URL: redis://localhost:6379/0
       DB_PATH: /app/data/db.sqlite3
       DJANGO_SUPERUSER_USERNAME: ${DJANGO_SUPERUSER_USERNAME:-admin}
-      DJANGO_SUPERUSER_PASSWORD: ${DJANGO_SUPERUSER_PASSWORD:-admin}
+      DJANGO_SUPERUSER_PASSWORD: ${DJANGO_SUPERUSER_PASSWORD:?Set DJANGO_SUPERUSER_PASSWORD}
       DJANGO_SUPERUSER_EMAIL: ${DJANGO_SUPERUSER_EMAIL:-admin@localhost}
     depends_on:
       redis:
@@ -47,8 +52,9 @@ services:
     volumes:
       - sqlite_data:/app/data
     environment:
-      DJANGO_SETTINGS_MODULE: talos_dashboard.settings.development
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      DJANGO_SETTINGS_MODULE: talos_dashboard.settings.production
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (50+ random chars)}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS (comma-separated host names)}
       REDIS_URL: redis://localhost:6379/0
       DB_PATH: /app/data/db.sqlite3
     depends_on:

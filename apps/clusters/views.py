@@ -20,6 +20,11 @@ from .talosctl import TalosctlRunner
 from .mixins import operator_required, admin_required
 
 
+def _safe_filename(name):
+    """Return a value safe to embed in a Content-Disposition filename."""
+    return re.sub(r'[^A-Za-z0-9._-]', '_', name)[:100] or 'cluster'
+
+
 def _parse_talosctl_table(output):
     """Parse talosctl table output into (headers, rows) where each row is a dict."""
     lines = [l for l in output.strip().split('\n') if l.strip()]
@@ -74,70 +79,72 @@ def cluster_add(request):
         cluster.created_by = request.user
         cluster.save()
         messages.success(request, f'Cluster "{cluster.name}" added.')
-        return redirect('clusters:detail', pk=cluster.pk)
+        return redirect('clusters:detail', uuid=cluster.uuid)
 
     return render(request, 'clusters/cluster_form.html', {'form': form, 'action': 'Add'})
 
 
 @login_required
-def cluster_edit(request, pk):
-    cluster = get_object_or_404(Cluster, pk=pk)
+def cluster_edit(request, uuid):
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     if not request.user.profile.is_admin:
         messages.error(request, 'Only admins can edit clusters.')
-        return redirect('clusters:detail', pk=pk)
+        return redirect('clusters:detail', uuid=uuid)
 
     form = ClusterForm(request.POST or None, instance=cluster)
     if form.is_valid():
         form.save()
         messages.success(request, f'Cluster "{cluster.name}" updated.')
-        return redirect('clusters:detail', pk=pk)
+        return redirect('clusters:detail', uuid=uuid)
 
     return render(request, 'clusters/cluster_form.html', {'form': form, 'cluster': cluster, 'action': 'Edit'})
 
 
 @login_required
-def cluster_detail(request, pk):
-    cluster = get_object_or_404(Cluster, pk=pk)
+def cluster_detail(request, uuid):
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     nodes = cluster.nodes.all()
     return render(request, 'clusters/cluster_detail.html', {'cluster': cluster, 'nodes': nodes})
 
 
-@login_required
-def download_talosconfig(request, pk):
-    cluster = get_object_or_404(Cluster, pk=pk)
+@admin_required
+def download_talosconfig(request, uuid):
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     response = HttpResponse(cluster.talosconfig_content, content_type='application/x-yaml')
-    response['Content-Disposition'] = f'attachment; filename="talosconfig-{cluster.name}.yaml"'
+    response['Content-Disposition'] = f'attachment; filename="talosconfig-{_safe_filename(cluster.name)}.yaml"'
+    response['Cache-Control'] = 'no-store'
     return response
 
 
-@login_required
-def download_kubeconfig(request, pk):
-    cluster = get_object_or_404(Cluster, pk=pk)
+@admin_required
+def download_kubeconfig(request, uuid):
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     try:
         with TalosctlRunner(cluster) as t:
             result = t.get_kubeconfig()
         if result['success']:
             response = HttpResponse(result['stdout'], content_type='application/x-yaml')
-            response['Content-Disposition'] = f'attachment; filename="kubeconfig-{cluster.name}.yaml"'
+            response['Content-Disposition'] = f'attachment; filename="kubeconfig-{_safe_filename(cluster.name)}.yaml"'
+            response['Cache-Control'] = 'no-store'
             return response
         messages.error(request, f'Failed to get kubeconfig: {result["stderr"]}')
     except Exception as e:
         messages.error(request, f'Error: {e}')
-    return redirect('clusters:detail', pk=pk)
+    return redirect('clusters:detail', uuid=uuid)
 
 
 @login_required
 @require_POST
-def cluster_bootstrap_etcd(request, pk):
+def cluster_bootstrap_etcd(request, uuid):
     """Run talosctl bootstrap on the first control plane node."""
     if not request.user.profile.is_admin:
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
-    cluster = get_object_or_404(Cluster, pk=pk)
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     cp_node = cluster.nodes.filter(role=Node.ROLE_CONTROLPLANE).first()
     if not cp_node:
         messages.error(request, 'No control plane node found in this cluster.')
-        return redirect('clusters:detail', pk=pk)
+        return redirect('clusters:detail', uuid=uuid)
     try:
         with TalosctlRunner(cluster) as t:
             result = t.bootstrap(cp_node.ip_address)
@@ -148,15 +155,15 @@ def cluster_bootstrap_etcd(request, pk):
             messages.error(request, f'Bootstrap failed: {err}')
     except Exception as e:
         messages.error(request, f'Bootstrap error: {e}')
-    return redirect('clusters:detail', pk=pk)
+    return redirect('clusters:detail', uuid=uuid)
 
 
 @login_required
-def cluster_delete(request, pk):
+def cluster_delete(request, uuid):
     if not request.user.profile.is_admin:
         from django.core.exceptions import PermissionDenied
         raise PermissionDenied
-    cluster = get_object_or_404(Cluster, pk=pk)
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     if request.method == 'POST':
         name = cluster.name
         cluster.delete()
@@ -165,17 +172,17 @@ def cluster_delete(request, pk):
     return render(request, 'clusters/cluster_confirm_delete.html', {'cluster': cluster})
 
 
-@login_required
+@operator_required
 @require_POST
-def cluster_refresh(request, pk):
+def cluster_refresh(request, uuid):
     """Refresh node status from talosctl."""
-    cluster = get_object_or_404(Cluster, pk=pk)
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     try:
         with TalosctlRunner(cluster) as t:
             members, err = t.get_members()
             if err:
                 messages.error(request, f'talosctl error: {err}')
-                return redirect('clusters:detail', pk=pk)
+                return redirect('clusters:detail', uuid=uuid)
             # Fetch k8s version once from the endpoint node (cluster-wide)
             k8s_ver = t.get_k8s_version()
             for m in members:
@@ -196,13 +203,13 @@ def cluster_refresh(request, pk):
         messages.success(request, f'Cluster refreshed. {len(members)} node(s) found.')
     except Exception as e:
         messages.error(request, f'Refresh failed: {e}')
-    return redirect('clusters:detail', pk=pk)
+    return redirect('clusters:detail', uuid=uuid)
 
 
-@login_required
-def cluster_test_connection(request, pk):
+@operator_required
+def cluster_test_connection(request, uuid):
     """Run talosctl version + get members and show raw output for debugging."""
-    cluster = get_object_or_404(Cluster, pk=pk)
+    cluster = get_object_or_404(Cluster, uuid=uuid)
     results = []
     error = None
     node_ip = cluster.endpoint.split(':')[0]
@@ -232,15 +239,15 @@ def cluster_test_connection(request, pk):
 # ─── Nodes ───────────────────────────────────────────────────────────────────
 
 @login_required
-def node_list(request, cluster_pk):
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+def node_list(request, cluster_uuid):
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     nodes = cluster.nodes.all()
     return render(request, 'dashboard/node_list.html', {'cluster': cluster, 'nodes': nodes})
 
 
 @login_required
-def node_detail(request, cluster_pk, node_ip):
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+def node_detail(request, cluster_uuid, node_ip):
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
     operations = node.operations.order_by('-started_at')[:20]
     restart_form = RestartServiceForm()
@@ -252,11 +259,13 @@ def node_detail(request, cluster_pk, node_ip):
     })
 
 
-@login_required
-def cluster_node_config(request, cluster_pk):
+@operator_required
+def cluster_node_config(request, cluster_uuid):
     """AJAX: fetch existing machine config from a node of given role."""
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     role = request.GET.get('role', 'worker')
+    if role not in (Node.ROLE_CONTROLPLANE, Node.ROLE_WORKER):
+        role = Node.ROLE_WORKER
     node = cluster.nodes.filter(role=role).first()
     if not node:
         node = cluster.nodes.first()
@@ -275,11 +284,11 @@ def cluster_node_config(request, cluster_pk):
 
 
 @login_required
-def node_add(request, cluster_pk):
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+def node_add(request, cluster_uuid):
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     if not request.user.profile.is_operator:
         messages.error(request, 'Insufficient permissions.')
-        return redirect('clusters:detail', pk=cluster_pk)
+        return redirect('clusters:detail', uuid=cluster_uuid)
 
     node_form = NodeForm(request.POST or None)
     config_form = NodeApplyConfigForm(request.POST or None)
@@ -324,7 +333,7 @@ def node_add(request, cluster_pk):
             else:
                 messages.success(request, f'Node {node.ip_address} added to cluster.')
 
-            return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node.ip_address)
+            return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node.ip_address)
 
     return render(request, 'clusters/node_form.html', {
         'node_form': node_form,
@@ -335,12 +344,12 @@ def node_add(request, cluster_pk):
 
 # ─── Node Operations ─────────────────────────────────────────────────────────
 
-def _run_node_op(request, cluster_pk, node_ip, operation, extra_args=None):
+def _run_node_op(request, cluster_uuid, node_ip, operation, extra_args=None):
     """Common logic for node operations."""
     if not request.user.profile.is_operator:
         return JsonResponse({'error': 'Insufficient permissions'}, status=403)
 
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
 
     op = NodeOperation.objects.create(
@@ -379,57 +388,57 @@ def _run_node_op(request, cluster_pk, node_ip, operation, extra_args=None):
 
 @login_required
 @require_POST
-def node_reboot(request, cluster_pk, node_ip):
-    op = _run_node_op(request, cluster_pk, node_ip, NodeOperation.OP_REBOOT)
+def node_reboot(request, cluster_uuid, node_ip):
+    op = _run_node_op(request, cluster_uuid, node_ip, NodeOperation.OP_REBOOT)
     if isinstance(op, JsonResponse):
         return op
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return JsonResponse({'status': op.status, 'output': op.output})
     messages.success(request, 'Reboot initiated.') if op.status == 'success' else messages.error(request, f'Reboot failed: {op.output}')
-    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
 
 
 @login_required
 @require_POST
-def node_shutdown(request, cluster_pk, node_ip):
-    op = _run_node_op(request, cluster_pk, node_ip, NodeOperation.OP_SHUTDOWN)
+def node_shutdown(request, cluster_uuid, node_ip):
+    op = _run_node_op(request, cluster_uuid, node_ip, NodeOperation.OP_SHUTDOWN)
     if isinstance(op, JsonResponse):
         return op
     messages.success(request, 'Shutdown initiated.') if op.status == 'success' else messages.error(request, f'Shutdown failed: {op.output}')
-    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
 
 
 @login_required
 @require_POST
-def node_reset(request, cluster_pk, node_ip):
-    op = _run_node_op(request, cluster_pk, node_ip, NodeOperation.OP_RESET)
+def node_reset(request, cluster_uuid, node_ip):
+    op = _run_node_op(request, cluster_uuid, node_ip, NodeOperation.OP_RESET)
     if isinstance(op, JsonResponse):
         return op
     messages.success(request, 'Reset initiated.') if op.status == 'success' else messages.error(request, f'Reset failed: {op.output}')
-    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
 
 
 @login_required
 @require_POST
-def node_restart_service(request, cluster_pk, node_ip):
+def node_restart_service(request, cluster_uuid, node_ip):
     form = RestartServiceForm(request.POST)
     if not form.is_valid():
         messages.error(request, 'Invalid service name.')
-        return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+        return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
 
     service = form.cleaned_data['service_name']
-    op = _run_node_op(request, cluster_pk, node_ip, NodeOperation.OP_RESTART_SERVICE, {'service': service})
+    op = _run_node_op(request, cluster_uuid, node_ip, NodeOperation.OP_RESTART_SERVICE, {'service': service})
     if isinstance(op, JsonResponse):
         return op
     messages.success(request, f'Service {service} restarted.') if op.status == 'success' else messages.error(request, f'Restart failed: {op.output}')
-    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
 
 
 # ─── Node Dashboard ───────────────────────────────────────────────────────────
 
 @login_required
-def node_dashboard(request, cluster_pk, node_ip):
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+def node_dashboard(request, cluster_uuid, node_ip):
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
     return render(request, 'dashboard/node_dashboard.html', {
         'cluster': cluster,
@@ -438,9 +447,9 @@ def node_dashboard(request, cluster_pk, node_ip):
 
 
 @login_required
-def node_dashboard_data(request, cluster_pk, node_ip):
+def node_dashboard_data(request, cluster_uuid, node_ip):
     """HTMX partial: fetches live memory/processes/stats and returns HTML fragment."""
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
 
     def run_cmd(name, args):
@@ -498,9 +507,9 @@ def node_dashboard_data(request, cluster_pk, node_ip):
 
 @operator_required
 @require_http_methods(["GET", "POST"])
-def machineconfig_view(request, cluster_pk, node_ip):
+def machineconfig_view(request, cluster_uuid, node_ip):
     """GET: fetch current machineconfig and show editor. POST: apply edited config."""
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
 
     if request.method == 'POST':
@@ -515,7 +524,7 @@ def machineconfig_view(request, cluster_pk, node_ip):
                     )
                 if result['success']:
                     messages.success(request, 'Machine configuration applied successfully.')
-                    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+                    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
                 else:
                     error_msg = result['stderr'] or result['stdout'] or 'Unknown error'
                     messages.error(request, f'Failed to apply config: {error_msg}')
@@ -544,9 +553,9 @@ def machineconfig_view(request, cluster_pk, node_ip):
 
 @operator_required
 @require_POST
-def machineconfig_patch(request, cluster_pk, node_ip):
+def machineconfig_patch(request, cluster_uuid, node_ip):
     """Apply a JSON patch to the node's machine configuration."""
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
 
     patch_json = request.body.decode('utf-8')
@@ -811,7 +820,7 @@ def cluster_bootstrap(request):
         else:
             messages.success(request, f'Cluster "{cluster_name}" bootstrapped successfully.')
 
-        return redirect('clusters:detail', pk=cluster.pk)
+        return redirect('clusters:detail', uuid=cluster.uuid)
 
     # ── Step 1 GET ────────────────────────────────────────────────────────────
     form = ClusterBootstrapForm()
@@ -822,9 +831,9 @@ def cluster_bootstrap(request):
 
 @operator_required
 @require_http_methods(["GET", "POST"])
-def node_apply_config(request, cluster_pk, node_ip):
+def node_apply_config(request, cluster_uuid, node_ip):
     """Apply a configuration file to an existing node."""
-    cluster = get_object_or_404(Cluster, pk=cluster_pk)
+    cluster = get_object_or_404(Cluster, uuid=cluster_uuid)
     node = get_object_or_404(Node, cluster=cluster, ip_address=node_ip)
 
     if request.method == 'POST':
@@ -850,7 +859,7 @@ def node_apply_config(request, cluster_pk, node_ip):
                     node.status = 'provisioning'
                     node.save(update_fields=['status'])
                     messages.success(request, f'Configuration applied to {node_ip}.')
-                    return redirect('clusters:node_detail', cluster_pk=cluster_pk, node_ip=node_ip)
+                    return redirect('clusters:node_detail', cluster_uuid=cluster_uuid, node_ip=node_ip)
                 else:
                     error_msg = result['stderr'] or result['stdout'] or 'Unknown error'
                     messages.error(request, f'Failed to apply config: {error_msg}')

@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.db.models import F
 from django.db.models.functions import Concat
@@ -17,6 +19,7 @@ class PatchTemplate(models.Model):
         (ROLE_WORKER, 'Worker'),
     ]
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     patch_content = models.TextField(help_text='JSON patch content (array of patch operations)')
@@ -47,6 +50,7 @@ class PatchJob(models.Model):
         (STATUS_PARTIAL, 'Partial Success'),
     ]
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     patch_template = models.ForeignKey(
         PatchTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name='jobs'
     )

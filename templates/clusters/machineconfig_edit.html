@@ -25,7 +25,7 @@
     </h5>
     <span class="text-muted small">{{ node.ip_address }} | {{ cluster.name }}</span>
   </div>
-  <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}" class="btn btn-outline-secondary btn-sm">
+  <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left me-1"></i> Back to Node
   </a>
 </div>
@@ -45,7 +45,7 @@
 </div>
 {% endif %}
 
-<form method="post" action="{% url 'clusters:machineconfig_edit' cluster.pk node.ip_address %}" id="mc-form">
+<form method="post" action="{% url 'clusters:machineconfig_edit' cluster.uuid node.ip_address %}" id="mc-form">
   {% csrf_token %}
 
   <!-- Mode selection -->
@@ -104,7 +104,7 @@
       Review changes carefully before applying. Some changes may trigger a node reboot.
     </span>
     <div class="d-flex gap-2">
-      <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}" class="btn btn-secondary">
+      <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}" class="btn btn-secondary">
         Cancel
       </a>
       <button type="submit" class="btn btn-primary" id="btn-apply"

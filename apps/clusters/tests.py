@@ -1,3 +1,4 @@
+import uuid
 import json
 from unittest.mock import patch, MagicMock, call
 
@@ -740,12 +741,12 @@ class ClusterViewTest(TestCase):
 
     def test_cluster_detail_authenticated(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:detail', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:detail', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
 
     def test_cluster_detail_404_unknown(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:detail', args=[9999]))
+        response = self.client.get(reverse('clusters:detail', args=[uuid.uuid4()]))
         self.assertEqual(response.status_code, 404)
 
     # ── CRUD ──────────────────────────────────────────────────────────────────
@@ -762,12 +763,12 @@ class ClusterViewTest(TestCase):
 
     def test_cluster_edit_get(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:edit', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:edit', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
 
     def test_cluster_edit_post_updates_name(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.post(reverse('clusters:edit', args=[self.cluster.pk]), {
+        response = self.client.post(reverse('clusters:edit', args=[self.cluster.uuid]), {
             'name': 'renamed-cluster',
             'endpoint': '192.168.1.10',
             'talosconfig_content': FAKE_TALOSCONFIG,
@@ -778,7 +779,7 @@ class ClusterViewTest(TestCase):
 
     def test_cluster_edit_viewer_forbidden(self):
         self.client.login(username='viewer_v', password='pass')
-        response = self.client.post(reverse('clusters:edit', args=[self.cluster.pk]), {
+        response = self.client.post(reverse('clusters:edit', args=[self.cluster.uuid]), {
             'name': 'hacked', 'endpoint': '1.2.3.4',
             'talosconfig_content': FAKE_TALOSCONFIG,
         })
@@ -786,26 +787,26 @@ class ClusterViewTest(TestCase):
 
     def test_cluster_delete_get_confirm_page(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:delete', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:delete', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
 
     def test_cluster_delete_post_removes_cluster(self):
         self.client.login(username='admin_v', password='pass')
         pk = self.cluster.pk
-        response = self.client.post(reverse('clusters:delete', args=[pk]), follow=True)
+        response = self.client.post(reverse('clusters:delete', args=[self.cluster.uuid]), follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Cluster.objects.filter(pk=pk).exists())
 
     def test_cluster_delete_viewer_forbidden(self):
         self.client.login(username='viewer_v', password='pass')
-        response = self.client.post(reverse('clusters:delete', args=[self.cluster.pk]))
+        response = self.client.post(reverse('clusters:delete', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 403)
 
     # ── Talosconfig / kubeconfig download ──────────────────────────────────────
 
     def test_download_talosconfig(self):
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:download_talosconfig', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:download_talosconfig', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
         self.assertIn('yaml', response['Content-Type'])
         self.assertIn(b'context', response.content)
@@ -820,7 +821,7 @@ class ClusterViewTest(TestCase):
         mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:download_kubeconfig', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:download_kubeconfig', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'apiVersion', response.content)
 
@@ -834,7 +835,7 @@ class ClusterViewTest(TestCase):
         mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:download_kubeconfig', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:download_kubeconfig', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 302)
 
     # ── Cluster operations ─────────────────────────────────────────────────────
@@ -851,7 +852,7 @@ class ClusterViewTest(TestCase):
         mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
         self.client.login(username='admin_v', password='pass')
-        response = self.client.post(reverse('clusters:refresh', args=[self.cluster.pk]))
+        response = self.client.post(reverse('clusters:refresh', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 302)
 
     @patch('apps.clusters.views.TalosctlRunner')
@@ -863,7 +864,7 @@ class ClusterViewTest(TestCase):
 
         self.client.login(username='admin_v', password='pass')
         response = self.client.post(
-            reverse('clusters:refresh', args=[self.cluster.pk]), follow=True
+            reverse('clusters:refresh', args=[self.cluster.uuid]), follow=True
         )
         self.assertContains(response, 'connection refused')
 
@@ -875,13 +876,13 @@ class ClusterViewTest(TestCase):
         mock_cls.return_value.__exit__ = MagicMock(return_value=False)
 
         self.client.login(username='admin_v', password='pass')
-        response = self.client.get(reverse('clusters:test', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:test', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
 
     @patch('apps.clusters.views.TalosctlRunner')
     def test_cluster_bootstrap_etcd_admin_only(self, mock_cls):
         self.client.login(username='viewer_v', password='pass')
-        response = self.client.post(reverse('clusters:bootstrap_etcd', args=[self.cluster.pk]))
+        response = self.client.post(reverse('clusters:bootstrap_etcd', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 403)
 
     @patch('apps.clusters.views.TalosctlRunner')
@@ -893,7 +894,7 @@ class ClusterViewTest(TestCase):
 
         self.client.login(username='admin_v', password='pass')
         response = self.client.post(
-            reverse('clusters:bootstrap_etcd', args=[self.cluster.pk]), follow=True
+            reverse('clusters:bootstrap_etcd', args=[self.cluster.uuid]), follow=True
         )
         self.assertContains(response, 'Bootstrap')
 
@@ -911,35 +912,35 @@ class NodeViewTest(TestCase):
     def test_node_list_authenticated(self):
         self.client.login(username='admin_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_list', args=[self.cluster.pk])
+            reverse('clusters:node_list', args=[self.cluster.uuid])
         )
         self.assertEqual(response.status_code, 200)
 
     def test_node_detail_authenticated(self):
         self.client.login(username='admin_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_detail', args=[self.cluster.pk, '192.168.1.10'])
+            reverse('clusters:node_detail', args=[self.cluster.uuid, '192.168.1.10'])
         )
         self.assertEqual(response.status_code, 200)
 
     def test_node_detail_404_unknown_ip(self):
         self.client.login(username='admin_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_detail', args=[self.cluster.pk, '1.2.3.4'])
+            reverse('clusters:node_detail', args=[self.cluster.uuid, '1.2.3.4'])
         )
         self.assertEqual(response.status_code, 404)
 
     def test_node_add_get_operator(self):
         self.client.login(username='operator_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_add', args=[self.cluster.pk])
+            reverse('clusters:node_add', args=[self.cluster.uuid])
         )
         self.assertEqual(response.status_code, 200)
 
     def test_node_add_viewer_redirected(self):
         self.client.login(username='viewer_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_add', args=[self.cluster.pk]),
+            reverse('clusters:node_add', args=[self.cluster.uuid]),
             {'ip_address': '10.0.0.5', 'role': 'worker', 'apply_config': '0'},
         )
         self.assertIn(response.status_code, [302, 403])
@@ -947,7 +948,7 @@ class NodeViewTest(TestCase):
     def test_node_add_post_without_config(self):
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_add', args=[self.cluster.pk]),
+            reverse('clusters:node_add', args=[self.cluster.uuid]),
             {'ip_address': '10.0.0.99', 'role': 'worker', 'hostname': '', 'apply_config': '0'},
             follow=True,
         )
@@ -957,7 +958,7 @@ class NodeViewTest(TestCase):
     def test_node_dashboard_get(self):
         self.client.login(username='admin_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_dashboard', args=[self.cluster.pk, '192.168.1.10'])
+            reverse('clusters:node_dashboard', args=[self.cluster.uuid, '192.168.1.10'])
         )
         self.assertEqual(response.status_code, 200)
 
@@ -970,7 +971,7 @@ class NodeViewTest(TestCase):
 
         self.client.login(username='admin_nv', password='pass')
         response = self.client.get(
-            reverse('clusters:node_dashboard_data', args=[self.cluster.pk, '192.168.1.10'])
+            reverse('clusters:node_dashboard_data', args=[self.cluster.uuid, '192.168.1.10'])
         )
         self.assertEqual(response.status_code, 200)
 
@@ -983,7 +984,7 @@ class NodeViewTest(TestCase):
 
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_reboot', args=[self.cluster.pk, '192.168.1.10']),
+            reverse('clusters:node_reboot', args=[self.cluster.uuid, '192.168.1.10']),
             follow=True,
         )
         self.assertEqual(response.status_code, 200)
@@ -992,7 +993,7 @@ class NodeViewTest(TestCase):
     def test_node_reboot_viewer_forbidden(self, mock_cls):
         self.client.login(username='viewer_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_reboot', args=[self.cluster.pk, '192.168.1.10'])
+            reverse('clusters:node_reboot', args=[self.cluster.uuid, '192.168.1.10'])
         )
         self.assertEqual(response.status_code, 403)
 
@@ -1005,7 +1006,7 @@ class NodeViewTest(TestCase):
 
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_shutdown', args=[self.cluster.pk, '192.168.1.10']),
+            reverse('clusters:node_shutdown', args=[self.cluster.uuid, '192.168.1.10']),
             follow=True,
         )
         self.assertEqual(response.status_code, 200)
@@ -1019,7 +1020,7 @@ class NodeViewTest(TestCase):
 
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_reset', args=[self.cluster.pk, '192.168.1.10']),
+            reverse('clusters:node_reset', args=[self.cluster.uuid, '192.168.1.10']),
             follow=True,
         )
         self.assertEqual(response.status_code, 200)
@@ -1033,7 +1034,7 @@ class NodeViewTest(TestCase):
 
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_restart_service', args=[self.cluster.pk, '192.168.1.10']),
+            reverse('clusters:node_restart_service', args=[self.cluster.uuid, '192.168.1.10']),
             {'service_name': 'kubelet'},
             follow=True,
         )
@@ -1042,7 +1043,7 @@ class NodeViewTest(TestCase):
     def test_node_restart_service_invalid_name(self):
         self.client.login(username='operator_nv', password='pass')
         response = self.client.post(
-            reverse('clusters:node_restart_service', args=[self.cluster.pk, '192.168.1.10']),
+            reverse('clusters:node_restart_service', args=[self.cluster.uuid, '192.168.1.10']),
             {'service_name': 'kube; rm -rf /'},
             follow=True,
         )
@@ -1054,7 +1055,7 @@ class NodeViewTest(TestCase):
 
     def test_node_rows_partial(self):
         self.client.login(username='admin_nv', password='pass')
-        response = self.client.get(reverse('clusters:node_list', args=[self.cluster.pk]))
+        response = self.client.get(reverse('clusters:node_list', args=[self.cluster.uuid]))
         self.assertEqual(response.status_code, 200)
 
 
@@ -1068,7 +1069,7 @@ class MachineConfigViewTest(TestCase):
         self.node = make_node(self.cluster, ip='10.0.0.1')
 
     def _url(self, name):
-        return reverse(f'clusters:{name}', args=[self.cluster.pk, '10.0.0.1'])
+        return reverse(f'clusters:{name}', args=[self.cluster.uuid, '10.0.0.1'])
 
     @patch('apps.clusters.views.TalosctlRunner')
     def test_machineconfig_get_fetches_config(self, mock_cls):
@@ -1146,7 +1147,7 @@ class MachineConfigViewTest(TestCase):
     def test_node_apply_config_get(self, mock_cls):
         self.client.login(username='op_mc', password='pass')
         response = self.client.get(
-            reverse('clusters:node_apply_config', args=[self.cluster.pk, '10.0.0.1'])
+            reverse('clusters:node_apply_config', args=[self.cluster.uuid, '10.0.0.1'])
         )
         self.assertEqual(response.status_code, 200)
 
@@ -1159,7 +1160,7 @@ class MachineConfigViewTest(TestCase):
 
         self.client.login(username='op_mc', password='pass')
         response = self.client.post(
-            reverse('clusters:node_apply_config', args=[self.cluster.pk, '10.0.0.1']),
+            reverse('clusters:node_apply_config', args=[self.cluster.uuid, '10.0.0.1']),
             {
                 'config_content': 'version: v1alpha1\nmachine:\n  type: worker\n',
                 'insecure': True,
@@ -1184,7 +1185,7 @@ class MixinsTest(TestCase):
     def test_operator_required_blocks_viewer(self):
         self.client.login(username='vi_mx', password='pass')
         response = self.client.get(
-            reverse('clusters:machineconfig_edit', args=[self.cluster.pk, '10.5.0.1'])
+            reverse('clusters:machineconfig_edit', args=[self.cluster.uuid, '10.5.0.1'])
         )
         self.assertEqual(response.status_code, 403)
 
@@ -1200,20 +1201,76 @@ class MixinsTest(TestCase):
 
             self.client.login(username='op_mx', password='pass')
             response = self.client.get(
-                reverse('clusters:machineconfig_edit', args=[self.cluster.pk, '10.5.0.1'])
+                reverse('clusters:machineconfig_edit', args=[self.cluster.uuid, '10.5.0.1'])
             )
         self.assertEqual(response.status_code, 200)
 
     def test_admin_required_blocks_operator(self):
         self.client.login(username='op_mx', password='pass')
         response = self.client.post(
-            reverse('clusters:delete', args=[self.cluster.pk])
+            reverse('clusters:delete', args=[self.cluster.uuid])
         )
         self.assertEqual(response.status_code, 403)
 
     def test_admin_required_allows_admin(self):
         self.client.login(username='ad_mx', password='pass')
         response = self.client.get(
-            reverse('clusters:delete', args=[self.cluster.pk])
+            reverse('clusters:delete', args=[self.cluster.uuid])
         )
         self.assertEqual(response.status_code, 200)
+
+
+# ─── Security regression tests ───────────────────────────────────────────────
+
+class SecurityTest(TestCase):
+    def setUp(self):
+        self.admin = make_admin('sec_admin')
+        self.operator = make_operator('sec_op')
+        self.viewer = make_viewer('sec_viewer')
+        self.cluster = make_cluster(self.admin)
+        Node.objects.create(cluster=self.cluster, ip_address='10.9.0.1', role='worker')
+
+    def test_urls_use_uuid_not_sequential_pk(self):
+        url = reverse('clusters:detail', args=[self.cluster.uuid])
+        self.assertIn(str(self.cluster.uuid), url)
+        self.client.login(username='sec_admin', password='pass')
+        self.assertEqual(self.client.get(f'/clusters/{self.cluster.pk}/').status_code, 404)
+
+    def test_viewer_cannot_download_talosconfig(self):
+        self.client.login(username='sec_viewer', password='pass')
+        r = self.client.get(reverse('clusters:download_talosconfig', args=[self.cluster.uuid]))
+        self.assertEqual(r.status_code, 403)
+
+    def test_operator_cannot_download_talosconfig(self):
+        self.client.login(username='sec_op', password='pass')
+        r = self.client.get(reverse('clusters:download_talosconfig', args=[self.cluster.uuid]))
+        self.assertEqual(r.status_code, 403)
+
+    def test_viewer_cannot_download_kubeconfig(self):
+        self.client.login(username='sec_viewer', password='pass')
+        r = self.client.get(reverse('clusters:download_kubeconfig', args=[self.cluster.uuid]))
+        self.assertEqual(r.status_code, 403)
+
+    def test_viewer_cannot_fetch_node_machineconfig(self):
+        self.client.login(username='sec_viewer', password='pass')
+        r = self.client.get(reverse('clusters:node_config', args=[self.cluster.uuid]))
+        self.assertEqual(r.status_code, 403)
+
+    def test_viewer_cannot_refresh_or_test(self):
+        self.client.login(username='sec_viewer', password='pass')
+        self.assertEqual(
+            self.client.post(reverse('clusters:refresh', args=[self.cluster.uuid])).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse('clusters:test', args=[self.cluster.uuid])).status_code, 403)
+
+    def test_download_filename_is_sanitized(self):
+        self.cluster.name = 'evil"; x=\'y'
+        self.cluster.save()
+        self.client.login(username='sec_admin', password='pass')
+        r = self.client.get(reverse('clusters:download_talosconfig', args=[self.cluster.uuid]))
+        self.assertEqual(r['Content-Disposition'], 'attachment; filename="talosconfig-evil___x__y.yaml"')
+
+    def test_service_name_cannot_start_with_dash(self):
+        self.assertFalse(RestartServiceForm(data={'service_name': '--help'}).is_valid())
+        self.assertFalse(RestartServiceForm(data={'service_name': '-n'}).is_valid())
+        self.assertTrue(RestartServiceForm(data={'service_name': 'kubelet'}).is_valid())

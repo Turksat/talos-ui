@@ -28,7 +28,7 @@
         <tbody>
           {% for job in jobs %}
           <tr>
-            <td>{{ job.pk }}</td>
+            <td class="font-monospace small" title="{{ job.uuid }}">{{ job.uuid|stringformat:"s"|slice:":8" }}</td>
             <td>{{ job.get_job_type_display }}</td>
             <td>{{ job.cluster.name }}</td>
             <td class="font-monospace small">
@@ -42,7 +42,7 @@
             <td>{{ job.initiated_by.username }}</td>
             <td class="text-muted small">{{ job.created_at|timesince }} ago</td>
             <td>
-              <a href="{% url 'upgrades:job_detail' job.pk %}" class="btn btn-sm btn-outline-primary">
+              <a href="{% url 'upgrades:job_detail' job.uuid %}" class="btn btn-sm btn-outline-primary">
                 View
               </a>
             </td>

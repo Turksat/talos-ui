@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.db.models import F
 from django.db.models.functions import Concat
@@ -29,6 +31,7 @@ class UpgradeJob(models.Model):
         (STATUS_PARTIAL, 'Partial Success'),
     ]
 
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     cluster = models.ForeignKey(Cluster, on_delete=models.CASCADE, related_name='upgrade_jobs')
     job_type = models.CharField(max_length=10, choices=JOB_TYPE_CHOICES)
     image_url = models.CharField(max_length=500, blank=True, help_text='For image upgrade: full image URL')

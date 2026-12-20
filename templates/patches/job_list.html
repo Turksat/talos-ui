@@ -33,7 +33,7 @@
     <tbody>
       {% for job in jobs %}
       <tr>
-        <td class="text-muted small">{{ job.pk }}</td>
+        <td class="text-muted small font-monospace" title="{{ job.uuid }}">{{ job.uuid|stringformat:"s"|slice:":8" }}</td>
         <td>{{ job.patch_template.name|default:"Ad-hoc" }}</td>
         <td>{{ job.cluster.name }}</td>
         <td>
@@ -51,7 +51,7 @@
         <td class="small">{{ job.initiated_by.username|default:"–" }}</td>
         <td class="small text-muted">{{ job.created_at|date:"Y-m-d H:i" }}</td>
         <td>
-          <a href="{% url 'patches:job_detail' job.pk %}" class="btn btn-outline-secondary btn-sm">
+          <a href="{% url 'patches:job_detail' job.uuid %}" class="btn btn-outline-secondary btn-sm">
             <i class="bi bi-terminal"></i> Console
           </a>
         </td>

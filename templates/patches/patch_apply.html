@@ -49,7 +49,7 @@
             <select name="cluster" id="cluster-select" class="form-select" required>
               <option value="">Select cluster…</option>
               {% for c in form.cluster.field.queryset %}
-              <option value="{{ c.pk }}" {% if form.cluster.value == c.pk|stringformat:"s" %}selected{% endif %}>
+              <option value="{{ c.uuid }}" {% if form.cluster.value == c.uuid|stringformat:"s" %}selected{% endif %}>
                 {{ c.name }} ({{ c.endpoint }})
               </option>
               {% endfor %}
@@ -103,6 +103,9 @@
 
 {% block extra_js %}
 <script>
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 const clusterSelect = document.getElementById('cluster-select');
 const roleSelect = document.getElementById('role-select');
 const nodesList = document.getElementById('nodes-list');
@@ -121,7 +124,7 @@ function loadNodes() {
   placeholder.textContent = 'Loading…';
   placeholder.style.display = '';
 
-  fetch(`/patches/api/clusters/${clusterId}/nodes/?role=${role}`)
+  fetch(`/patches/api/clusters/${encodeURIComponent(clusterId)}/nodes/?role=${encodeURIComponent(role)}`)
     .then(r => r.json())
     .then(data => {
       placeholder.style.display = 'none';
@@ -134,10 +137,10 @@ function loadNodes() {
         const label = document.createElement('label');
         label.className = 'form-check d-flex align-items-center gap-2 mb-0';
         label.innerHTML = `
-          <input class="form-check-input" type="checkbox" name="target_nodes" value="${node.id}">
-          <span class="font-monospace small">${node.ip_address}</span>
-          ${node.hostname ? `<span class="text-muted small">(${node.hostname})</span>` : ''}
-          <span class="badge ${node.role === 'controlplane' ? 'bg-warning text-dark' : 'bg-secondary'} ms-1">${node.role}</span>
+          <input class="form-check-input" type="checkbox" name="target_nodes" value="${escHtml(node.uuid)}">
+          <span class="font-monospace small">${escHtml(node.ip_address)}</span>
+          ${node.hostname ? `<span class="text-muted small">(${escHtml(node.hostname)})</span>` : ''}
+          <span class="badge ${node.role === 'controlplane' ? 'bg-warning text-dark' : 'bg-secondary'} ms-1">${escHtml(node.role)}</span>
         `;
         nodesList.appendChild(label);
       });

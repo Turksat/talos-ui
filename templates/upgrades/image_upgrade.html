@@ -21,8 +21,8 @@
             <select name="cluster" class="form-select" id="cluster-select" required>
               <option value="">— Select cluster —</option>
               {% for cluster in form.cluster.field.queryset %}
-              <option value="{{ cluster.pk }}"
-                {% if form.cluster.value == cluster.pk|stringformat:"s" %}selected{% endif %}>
+              <option value="{{ cluster.uuid }}"
+                {% if form.cluster.value == cluster.uuid|stringformat:"s" %}selected{% endif %}>
                 {{ cluster.name }}
               </option>
               {% endfor %}
@@ -81,6 +81,9 @@
 
 {% block extra_js %}
 <script>
+function escHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 document.getElementById('cluster-select').addEventListener('change', function() {
   const clusterId = this.value;
   const container = document.getElementById('node-checkboxes');
@@ -90,7 +93,7 @@ document.getElementById('cluster-select').addEventListener('change', function() 
     return;
   }
 
-  fetch(`/upgrades/cluster/${clusterId}/nodes/`)
+  fetch(`/upgrades/cluster/${encodeURIComponent(clusterId)}/nodes/`)
     .then(r => r.json())
     .then(data => {
       if (!data.nodes.length) {
@@ -100,10 +103,10 @@ document.getElementById('cluster-select').addEventListener('change', function() 
       container.innerHTML = data.nodes.map(n => `
         <div class="form-check">
           <input class="form-check-input" type="checkbox" name="target_nodes"
-                 value="${n.id}" id="node_${n.id}">
-          <label class="form-check-label" for="node_${n.id}">
-            ${n.hostname || n.ip_address}
-            <span class="badge ${n.role === 'controlplane' ? 'bg-warning text-dark' : 'bg-secondary'} ms-1 small">${n.role}</span>
+                 value="${escHtml(n.uuid)}" id="node_${escHtml(n.uuid)}">
+          <label class="form-check-label" for="node_${escHtml(n.uuid)}">
+            ${escHtml(n.hostname || n.ip_address)}
+            <span class="badge ${n.role === 'controlplane' ? 'bg-warning text-dark' : 'bg-secondary'} ms-1 small">${escHtml(n.role)}</span>
           </label>
         </div>
       `).join('');

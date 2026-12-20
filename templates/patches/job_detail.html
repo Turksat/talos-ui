@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Patch Job #{{ job.pk }} – Talos{% endblock %}
-{% block header %}Patch Job #{{ job.pk }}{% endblock %}
+{% block title %}Patch Job {{ job.uuid|stringformat:"s"|slice:":8" }} – Talos{% endblock %}
+{% block header %}Patch Job {{ job.uuid|stringformat:"s"|slice:":8" }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -120,7 +120,7 @@ logOutput.scrollTop = logOutput.scrollHeight;
 
 if (jobStatus === 'pending' || jobStatus === 'running') {
   const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${wsProto}://${window.location.host}/ws/patches/jobs/{{ job.pk }}/progress/`);
+  const ws = new WebSocket(`${wsProto}://${window.location.host}/ws/patches/jobs/{{ job.uuid }}/progress/`);
   let wsHadError = false;
 
   ws.onopen = () => { wsBadge.textContent = 'live'; wsBadge.className = 'badge bg-success'; };

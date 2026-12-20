@@ -1,4 +1,6 @@
 import json
+import uuid
+
 import yaml
 from django import forms
 from apps.clusters.models import Cluster, Node
@@ -41,6 +43,7 @@ class PatchApplyForm(forms.Form):
     cluster = forms.ModelChoiceField(
         queryset=Cluster.objects.filter(is_active=True),
         empty_label='Select cluster…',
+        to_field_name='uuid',
     )
     target_role = forms.ChoiceField(
         choices=[
@@ -52,6 +55,7 @@ class PatchApplyForm(forms.Form):
     target_nodes = forms.ModelMultipleChoiceField(
         queryset=Node.objects.none(),
         required=False,
+        to_field_name='uuid',
         widget=forms.CheckboxSelectMultiple,
         help_text='Leave empty to apply to all nodes matching the selected role.',
     )
@@ -63,7 +67,10 @@ class PatchApplyForm(forms.Form):
             self.fields['target_role'].initial = patch_template.target_role
         if args and args[0] and args[0].get('cluster'):
             try:
-                cluster_id = int(args[0]['cluster'])
-                self.fields['target_nodes'].queryset = Node.objects.filter(cluster_id=cluster_id)
-            except (ValueError, TypeError):
-                pass
+                cluster_uuid = uuid.UUID(str(args[0]['cluster']))
+            except (ValueError, TypeError, AttributeError):
+                cluster_uuid = None
+            if cluster_uuid:
+                self.fields['target_nodes'].queryset = Node.objects.filter(
+                    cluster__uuid=cluster_uuid, cluster__is_active=True
+                )

@@ -16,7 +16,7 @@
     <i class="bi bi-arrow-left"></i> Back
   </a>
   {% if patch %}
-  <a href="{% url 'patches:apply' patch.pk %}" class="btn btn-success btn-sm">
+  <a href="{% url 'patches:apply' patch.uuid %}" class="btn btn-success btn-sm">
     <i class="bi bi-play-fill"></i> Apply this Patch
   </a>
   {% endif %}

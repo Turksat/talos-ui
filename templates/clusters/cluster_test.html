@@ -8,7 +8,7 @@
     <h5 class="mb-1">Connection Test</h5>
     <span class="text-muted small">Endpoint: <code>{{ cluster.endpoint }}</code></span>
   </div>
-  <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-outline-secondary btn-sm">
+  <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left"></i> Back
   </a>
 </div>

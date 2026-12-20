@@ -2,7 +2,7 @@
   {% for node in cluster.nodes.all %}
   <tr>
     <td>
-      <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}">
+      <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}">
         {{ node.hostname|default:node.ip_address }}
       </a>
       <div class="text-muted small">{{ node.ip_address }}</div>

@@ -33,17 +33,21 @@
     <small class="text-muted"><i class="bi bi-hdd-network me-1"></i>{{ cluster.endpoint }}</small>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'clusters:test' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+    {% if user.profile.is_operator %}
+    <a href="{% url 'clusters:test' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-plug"></i> Test
     </a>
-    <a href="{% url 'clusters:download_talosconfig' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+    {% endif %}
+    {% if user.profile.is_admin %}
+    <a href="{% url 'clusters:download_talosconfig' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-download"></i> talosconfig
     </a>
-    <a href="{% url 'clusters:download_kubeconfig' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+    <a href="{% url 'clusters:download_kubeconfig' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-download"></i> kubeconfig
     </a>
+    {% endif %}
     {% if user.profile.is_operator %}
-    <form method="post" action="{% url 'clusters:refresh' cluster.pk %}">
+    <form method="post" action="{% url 'clusters:refresh' cluster.uuid %}">
       {% csrf_token %}
       <button class="btn btn-sm btn-outline-info">
         <i class="bi bi-arrow-clockwise"></i> Refresh Nodes
@@ -51,10 +55,10 @@
     </form>
     {% endif %}
     {% if user.profile.is_admin %}
-    <a href="{% url 'clusters:edit' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+    <a href="{% url 'clusters:edit' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-pencil"></i> Edit
     </a>
-    <form method="post" action="{% url 'clusters:bootstrap_etcd' cluster.pk %}" class="d-inline"
+    <form method="post" action="{% url 'clusters:bootstrap_etcd' cluster.uuid %}" class="d-inline"
           onsubmit="return confirm('Run talosctl bootstrap on the first control plane node?')">
       {% csrf_token %}
       <button class="btn btn-sm btn-outline-warning">
@@ -108,7 +112,7 @@
       <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="bi bi-server me-1"></i> Nodes</span>
         {% if user.profile.is_operator %}
-        <a href="{% url 'clusters:node_add' cluster.pk %}" class="btn btn-sm btn-primary">
+        <a href="{% url 'clusters:node_add' cluster.uuid %}" class="btn btn-sm btn-primary">
           <i class="bi bi-plus-lg"></i> Add Node
         </a>
         {% else %}
@@ -117,7 +121,7 @@
       </div>
       <div class="card-body p-0">
         {% for node in nodes %}
-        <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}"
+        <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}"
            class="d-block text-decoration-none">
           <div class="node-card p-3 m-2 rounded">
             <div class="d-flex justify-content-between align-items-start">
@@ -149,7 +153,7 @@
           <i class="bi bi-server fs-1 d-block mb-2 opacity-25"></i>
           No nodes yet.<br>
           {% if user.profile.is_operator %}
-          <form method="post" action="{% url 'clusters:refresh' cluster.pk %}" class="d-inline mt-2">
+          <form method="post" action="{% url 'clusters:refresh' cluster.uuid %}" class="d-inline mt-2">
             {% csrf_token %}
             <button class="btn btn-sm btn-outline-info mt-2">
               <i class="bi bi-arrow-clockwise"></i> Refresh from talosctl
@@ -305,7 +309,7 @@ function connectEvents() {
   wsHadError = false;
 
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws/clusters/{{ cluster.pk }}/events/`);
+  ws = new WebSocket(`${proto}://${location.host}/ws/clusters/{{ cluster.uuid }}/events/`);
 
   setStatus('connecting');
   btnConnect.classList.add('d-none');

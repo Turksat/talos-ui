@@ -28,10 +28,10 @@
     </small>
   </div>
   <div class="d-flex gap-2">
-    <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}" class="btn btn-sm btn-outline-secondary">
+    <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-arrow-left me-1"></i>Node Detail
     </a>
-    <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-sm btn-outline-secondary">
+    <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-sm btn-outline-secondary">
       <i class="bi bi-diagram-3 me-1"></i>Cluster
     </a>
   </div>
@@ -39,7 +39,7 @@
 
 <!-- Live data section — HTMX polls every 5s -->
 <div id="dashboard-data"
-     hx-get="{% url 'clusters:node_dashboard_data' cluster.pk node.ip_address %}"
+     hx-get="{% url 'clusters:node_dashboard_data' cluster.uuid node.ip_address %}"
      hx-trigger="load, every 5s"
      hx-swap="innerHTML"
      hx-indicator="#spinner">

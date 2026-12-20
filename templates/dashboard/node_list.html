@@ -6,12 +6,12 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
     <h5 class="mb-1">Nodes in {{ cluster.name }}</h5>
-    <a href="{% url 'clusters:detail' cluster.pk %}" class="text-muted small">
+    <a href="{% url 'clusters:detail' cluster.uuid %}" class="text-muted small">
       <i class="bi bi-arrow-left"></i> Back to cluster
     </a>
   </div>
   {% if user.profile.is_operator %}
-  <a href="{% url 'clusters:node_add' cluster.pk %}" class="btn btn-primary btn-sm">
+  <a href="{% url 'clusters:node_add' cluster.uuid %}" class="btn btn-primary btn-sm">
     <i class="bi bi-plus-lg"></i> Add Node
   </a>
   {% endif %}
@@ -31,7 +31,7 @@
           {% for node in nodes %}
           <tr>
             <td>
-              <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}">
+              <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}">
                 {{ node.hostname|default:node.ip_address }}
               </a>
               {% if node.hostname %}<div class="text-muted small">{{ node.ip_address }}</div>{% endif %}
@@ -52,7 +52,7 @@
               {% if node.last_seen %}{{ node.last_seen|timesince }} ago{% else %}Never{% endif %}
             </td>
             <td>
-              <a href="{% url 'clusters:node_detail' cluster.pk node.ip_address %}"
+              <a href="{% url 'clusters:node_detail' cluster.uuid node.ip_address %}"
                  class="btn btn-sm btn-outline-primary">View</a>
             </td>
           </tr>

@@ -12,7 +12,7 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-  <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-outline-secondary btn-sm">
+  <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-outline-secondary btn-sm">
     <i class="bi bi-arrow-left"></i> Back to {{ cluster.name }}
   </a>
 </div>
@@ -127,7 +127,7 @@
     <button type="button" class="btn btn-outline-secondary" onclick="submitForm(false)">
       <i class="bi bi-plus-lg"></i> Add Node Only
     </button>
-    <a href="{% url 'clusters:detail' cluster.pk %}" class="btn btn-outline-secondary">Cancel</a>
+    <a href="{% url 'clusters:detail' cluster.uuid %}" class="btn btn-outline-secondary">Cancel</a>
   </div>
 </form>
 {% endblock %}
@@ -166,7 +166,7 @@ function fetchConfigFromCluster() {
   info.textContent = 'Fetching config…';
   info.classList.remove('d-none');
 
-  fetch(`/clusters/{{ cluster.pk }}/node-config/?role=${role}`)
+  fetch(`/clusters/{{ cluster.uuid }}/node-config/?role=${role}`)
     .then(r => r.json())
     .then(data => {
       if (data.success) {

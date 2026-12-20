@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Job #{{ job.pk }} – Talos{% endblock %}
-{% block header %}Job #{{ job.pk }}: {{ job.get_job_type_display }}{% endblock %}
+{% block title %}Job {{ job.uuid|stringformat:"s"|slice:":8" }} – Talos{% endblock %}
+{% block header %}Job {{ job.uuid|stringformat:"s"|slice:":8" }}: {{ job.get_job_type_display }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h5 class="mb-1">Job #{{ job.pk }} — {{ job.get_job_type_display }}</h5>
+    <h5 class="mb-1">Job {{ job.uuid|stringformat:"s"|slice:":8" }} — {{ job.get_job_type_display }}</h5>
     <span class="text-muted small">Cluster: {{ job.cluster.name }}</span>
   </div>
   <a href="{% url 'upgrades:job_list' %}" class="btn btn-outline-secondary btn-sm">
@@ -93,7 +93,7 @@ logOutput.scrollTop = logOutput.scrollHeight;
 // Only connect WS if job is still running
 if (jobStatus === 'pending' || jobStatus === 'running') {
   const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${wsProto}://${window.location.host}/ws/upgrades/jobs/{{ job.pk }}/progress/`);
+  const ws = new WebSocket(`${wsProto}://${window.location.host}/ws/upgrades/jobs/{{ job.uuid }}/progress/`);
   let wsHadError = false;
 
   ws.onopen = () => { wsBadge.textContent = 'live'; wsBadge.className = 'badge bg-success'; };

@@ -6,6 +6,9 @@ import yaml
 from django import forms
 from .models import Cluster, Node
 
+# Must start with an alphanumeric char so it can never be parsed as a CLI flag.
+SERVICE_NAME_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9_\-]{0,99}$')
+
 
 class ClusterForm(forms.ModelForm):
     class Meta:
@@ -64,7 +67,7 @@ class RestartServiceForm(forms.Form):
 
     def clean_service_name(self):
         name = self.cleaned_data.get('service_name', '').strip()
-        if not re.match(r'^[a-zA-Z0-9_\-]+$', name):
+        if not SERVICE_NAME_RE.match(name):
             raise forms.ValidationError(
                 'Service name may only contain letters, digits, hyphens, and underscores.'
             )

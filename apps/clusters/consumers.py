@@ -7,15 +7,21 @@ from channels.db import database_sync_to_async
 
 
 @database_sync_to_async
-def get_cluster(cluster_id):
+def get_cluster(cluster_uuid):
     from .models import Cluster
-    return Cluster.objects.get(pk=cluster_id, is_active=True)
+    return Cluster.objects.get(uuid=cluster_uuid, is_active=True)
 
 
 @database_sync_to_async
-def get_cluster_node_ips(cluster_id):
+def get_cluster_node_ips(cluster):
     from .models import Node
-    return list(Node.objects.filter(cluster_id=cluster_id).values_list('ip_address', flat=True))
+    return list(Node.objects.filter(cluster=cluster).values_list('ip_address', flat=True))
+
+
+@database_sync_to_async
+def node_belongs_to_cluster(cluster, node_ip):
+    from .models import Node
+    return Node.objects.filter(cluster=cluster, ip_address=node_ip).exists()
 
 
 class _SubprocessStream:
@@ -83,20 +89,20 @@ class ClusterEventsConsumer(AsyncWebsocketConsumer):
             await self.close()
             return
 
-        self.cluster_id = self.scope['url_route']['kwargs']['cluster_id']
+        self.cluster_uuid = self.scope['url_route']['kwargs']['cluster_uuid']
         self._stream: _SubprocessStream | None = None
         self._drain_task: asyncio.Task | None = None
         await self.accept()
 
         try:
-            cluster = await get_cluster(self.cluster_id)
+            cluster = await get_cluster(self.cluster_uuid)
         except Exception:
             await self.send(json.dumps({'type': 'error', 'line': 'Cluster not found'}))
             await self.close()
             return
 
         # Collect all known node IPs; fall back to endpoint IP if no nodes yet
-        node_ips = await get_cluster_node_ips(self.cluster_id)
+        node_ips = await get_cluster_node_ips(cluster)
         if not node_ips:
             endpoint = cluster.endpoint.replace('https://', '').replace('http://', '')
             node_ips = [endpoint.split(':')[0]]
@@ -140,17 +146,31 @@ class NodeLogsConsumer(AsyncWebsocketConsumer):
             await self.close()
             return
 
-        self.cluster_id = self.scope['url_route']['kwargs']['cluster_id']
+        from .forms import SERVICE_NAME_RE
+
+        self.cluster_uuid = self.scope['url_route']['kwargs']['cluster_uuid']
         self.node_ip = self.scope['url_route']['kwargs']['node_ip']
         self.service = self.scope['url_route']['kwargs'].get('service', 'kubelet')
         self._stream: _SubprocessStream | None = None
         self._drain_task: asyncio.Task | None = None
         await self.accept()
 
+        # Reject anything that could be interpreted as a talosctl flag.
+        if not SERVICE_NAME_RE.match(self.service):
+            await self.send(json.dumps({'type': 'error', 'line': 'Invalid service name'}))
+            await self.close()
+            return
+
         try:
-            cluster = await get_cluster(self.cluster_id)
+            cluster = await get_cluster(self.cluster_uuid)
         except Exception:
             await self.send(json.dumps({'type': 'error', 'line': 'Cluster not found'}))
+            await self.close()
+            return
+
+        # Only allow streaming from nodes registered to this cluster.
+        if not await node_belongs_to_cluster(cluster, self.node_ip):
+            await self.send(json.dumps({'type': 'error', 'line': 'Node not found'}))
             await self.close()
             return
 

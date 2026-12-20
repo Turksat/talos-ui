@@ -103,3 +103,28 @@ class ProfileViewTest(TestCase):
         self.client.login(username='profileuser', password='pass')
         response = self.client.get(reverse('accounts:profile'))
         self.assertEqual(response.status_code, 200)
+
+
+class AuthSecurityTest(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = User.objects.create_user('lockuser', password='rightpass')
+
+    def test_logout_requires_post(self):
+        self.client.login(username='lockuser', password='rightpass')
+        self.assertEqual(self.client.get(reverse('accounts:logout')).status_code, 405)
+
+    def test_login_locks_out_after_repeated_failures(self):
+        from django.conf import settings
+        for _ in range(settings.LOGIN_MAX_FAILURES):
+            self.client.post(reverse('accounts:login'), {'username': 'lockuser', 'password': 'bad'})
+        # Even the correct password is refused while locked out.
+        r = self.client.post(reverse('accounts:login'), {'username': 'lockuser', 'password': 'rightpass'})
+        self.assertEqual(r.status_code, 429)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_successful_login_resets_failure_counter(self):
+        self.client.post(reverse('accounts:login'), {'username': 'lockuser', 'password': 'bad'})
+        r = self.client.post(reverse('accounts:login'), {'username': 'lockuser', 'password': 'rightpass'})
+        self.assertEqual(r.status_code, 302)

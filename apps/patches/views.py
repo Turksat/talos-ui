@@ -31,8 +31,8 @@ def patch_create(request):
 
 @login_required
 @operator_required
-def patch_edit(request, pk):
-    patch = get_object_or_404(PatchTemplate, pk=pk)
+def patch_edit(request, uuid):
+    patch = get_object_or_404(PatchTemplate, uuid=uuid)
     form = PatchTemplateForm(request.POST or None, instance=patch)
     if request.method == 'POST' and form.is_valid():
         form.save()
@@ -43,8 +43,8 @@ def patch_edit(request, pk):
 
 @login_required
 @admin_required
-def patch_delete(request, pk):
-    patch = get_object_or_404(PatchTemplate, pk=pk)
+def patch_delete(request, uuid):
+    patch = get_object_or_404(PatchTemplate, uuid=uuid)
     if request.method == 'POST':
         name = patch.name
         patch.delete()
@@ -55,8 +55,8 @@ def patch_delete(request, pk):
 
 @login_required
 @operator_required
-def patch_apply(request, pk):
-    patch = get_object_or_404(PatchTemplate, pk=pk)
+def patch_apply(request, uuid):
+    patch = get_object_or_404(PatchTemplate, uuid=uuid)
     form = PatchApplyForm(request.POST or None, patch_template=patch)
     if request.method == 'POST' and form.is_valid():
         cluster = form.cleaned_data['cluster']
@@ -77,8 +77,8 @@ def patch_apply(request, pk):
         job.celery_task_id = task.id
         job.save(update_fields=['celery_task_id'])
 
-        messages.success(request, f'Patch job #{job.pk} started.')
-        return redirect('patches:job_detail', pk=job.pk)
+        messages.success(request, f'Patch job {job.uuid} started.')
+        return redirect('patches:job_detail', uuid=job.uuid)
 
     return render(request, 'patches/patch_apply.html', {'form': form, 'patch': patch})
 
@@ -90,14 +90,14 @@ def job_list(request):
 
 
 @login_required
-def job_detail(request, pk):
-    job = get_object_or_404(PatchJob, pk=pk)
+def job_detail(request, uuid):
+    job = get_object_or_404(PatchJob, uuid=uuid)
     return render(request, 'patches/job_detail.html', {'job': job})
 
 
 @login_required
-def job_status_api(request, pk):
-    job = get_object_or_404(PatchJob, pk=pk)
+def job_status_api(request, uuid):
+    job = get_object_or_404(PatchJob, uuid=uuid)
     return JsonResponse({
         'status': job.status,
         'logs': job.logs,
@@ -106,12 +106,12 @@ def job_status_api(request, pk):
 
 
 @login_required
-def get_cluster_nodes(request, cluster_pk):
+def get_cluster_nodes(request, cluster_uuid):
     """AJAX: return nodes for a cluster filtered by role."""
     role = request.GET.get('role', 'all')
-    qs = Node.objects.filter(cluster_id=cluster_pk)
+    qs = Node.objects.filter(cluster__uuid=cluster_uuid, cluster__is_active=True)
     if role == 'controlplane':
         qs = qs.filter(role='controlplane')
     elif role == 'worker':
         qs = qs.filter(role='worker')
-    return JsonResponse({'nodes': list(qs.values('id', 'ip_address', 'hostname', 'role'))})
+    return JsonResponse({'nodes': list(qs.values('uuid', 'ip_address', 'hostname', 'role'))})

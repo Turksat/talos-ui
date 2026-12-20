@@ -54,15 +54,15 @@
         <td class="text-end">
           <div class="d-flex gap-1 justify-content-end">
             {% if user.profile.is_operator %}
-            <a href="{% url 'patches:apply' t.pk %}" class="btn btn-success btn-sm">
+            <a href="{% url 'patches:apply' t.uuid %}" class="btn btn-success btn-sm">
               <i class="bi bi-play-fill"></i> Apply
             </a>
-            <a href="{% url 'patches:edit' t.pk %}" class="btn btn-outline-secondary btn-sm">
+            <a href="{% url 'patches:edit' t.uuid %}" class="btn btn-outline-secondary btn-sm">
               <i class="bi bi-pencil"></i>
             </a>
             {% endif %}
             {% if user.profile.is_admin %}
-            <a href="{% url 'patches:delete' t.pk %}" class="btn btn-outline-danger btn-sm">
+            <a href="{% url 'patches:delete' t.uuid %}" class="btn btn-outline-danger btn-sm">
               <i class="bi bi-trash"></i>
             </a>
             {% endif %}

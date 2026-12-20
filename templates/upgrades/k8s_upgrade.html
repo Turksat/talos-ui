@@ -21,8 +21,8 @@
             <select name="cluster" class="form-select" required>
               <option value="">— Select cluster —</option>
               {% for cluster in form.cluster.field.queryset %}
-              <option value="{{ cluster.pk }}"
-                {% if form.cluster.value == cluster.pk|stringformat:"s" %}selected{% endif %}>
+              <option value="{{ cluster.uuid }}"
+                {% if form.cluster.value == cluster.uuid|stringformat:"s" %}selected{% endif %}>
                 {{ cluster.name }}
               </option>
               {% endfor %}

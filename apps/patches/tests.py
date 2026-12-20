@@ -1,3 +1,4 @@
+import uuid
 from unittest.mock import patch, MagicMock, call
 
 from django.test import TestCase, Client, override_settings
@@ -507,13 +508,13 @@ class PatchViewTest(TestCase):
 
     def test_patch_edit_get_operator(self):
         self.client.login(username='operator_p', password='pass')
-        response = self.client.get(reverse('patches:edit', args=[self.template.pk]))
+        response = self.client.get(reverse('patches:edit', args=[self.template.uuid]))
         self.assertEqual(response.status_code, 200)
 
     def test_patch_edit_post_updates_content(self):
         self.client.login(username='operator_p', password='pass')
         new_content = VALID_YAML_PATCH
-        response = self.client.post(reverse('patches:edit', args=[self.template.pk]), {
+        response = self.client.post(reverse('patches:edit', args=[self.template.uuid]), {
             'name': self.template.name,
             'patch_content': new_content,
             'target_role': 'all',
@@ -524,26 +525,26 @@ class PatchViewTest(TestCase):
 
     def test_patch_delete_requires_admin(self):
         self.client.login(username='operator_p', password='pass')
-        response = self.client.post(reverse('patches:delete', args=[self.template.pk]))
+        response = self.client.post(reverse('patches:delete', args=[self.template.uuid]))
         self.assertIn(response.status_code, [302, 403])
 
     def test_patch_delete_admin(self):
         self.client.login(username='admin_p', password='pass')
-        response = self.client.post(reverse('patches:delete', args=[self.template.pk]), follow=True)
+        response = self.client.post(reverse('patches:delete', args=[self.template.uuid]), follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(PatchTemplate.objects.filter(pk=self.template.pk).exists())
 
     def test_patch_apply_get(self):
         self.client.login(username='operator_p', password='pass')
-        response = self.client.get(reverse('patches:apply', args=[self.template.pk]))
+        response = self.client.get(reverse('patches:apply', args=[self.template.uuid]))
         self.assertEqual(response.status_code, 200)
 
     @patch('apps.patches.views.run_patch_job')
     def test_patch_apply_post_creates_job(self, mock_task):
         mock_task.delay.return_value = MagicMock(id='patch-task-id')
         self.client.login(username='operator_p', password='pass')
-        response = self.client.post(reverse('patches:apply', args=[self.template.pk]), {
-            'cluster': self.cluster.pk,
+        response = self.client.post(reverse('patches:apply', args=[self.template.uuid]), {
+            'cluster': self.cluster.uuid,
             'target_role': 'all',
         }, follow=True)
         self.assertEqual(response.status_code, 200)
@@ -553,8 +554,8 @@ class PatchViewTest(TestCase):
 
     def test_patch_apply_viewer_forbidden(self):
         self.client.login(username='viewer_p', password='pass')
-        response = self.client.post(reverse('patches:apply', args=[self.template.pk]), {
-            'cluster': self.cluster.pk,
+        response = self.client.post(reverse('patches:apply', args=[self.template.uuid]), {
+            'cluster': self.cluster.uuid,
             'target_role': 'all',
         })
         self.assertIn(response.status_code, [302, 403])
@@ -566,7 +567,7 @@ class PatchViewTest(TestCase):
 
     def test_job_detail_404_unknown(self):
         self.client.login(username='viewer_p', password='pass')
-        response = self.client.get(reverse('patches:job_detail', args=[9999]))
+        response = self.client.get(reverse('patches:job_detail', args=[uuid.uuid4()]))
         self.assertEqual(response.status_code, 404)
 
     def test_job_status_api(self):
@@ -578,7 +579,7 @@ class PatchViewTest(TestCase):
             status=PatchJob.STATUS_SUCCESS,
         )
         self.client.login(username='viewer_p', password='pass')
-        response = self.client.get(reverse('patches:job_status_api', args=[job.pk]))
+        response = self.client.get(reverse('patches:job_status_api', args=[job.uuid]))
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn('status', data)
