@@ -3,9 +3,15 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Django](https://img.shields.io/badge/django-5.x-green)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
-![Status](https://img.shields.io/badge/status-active-brightgreen)
+![Status](https://img.shields.io/badge/status-not%20production%20ready-orange)
 
 A web-based management dashboard for [Talos Linux](https://www.talos.dev/) clusters. Built with Django and Django Channels, it provides a real-time interface for managing nodes, applying machine configurations, running upgrades, and bootstrapping new clusters.
+
+> [!WARNING]
+> **This project is NOT production ready.** It is under active development and
+> has not had an independent security audit. Do not expose it to untrusted
+> networks or use it to manage production clusters without your own review.
+> See [Project Status](#project-status) for known limitations.
 
 ## Features
 
@@ -83,8 +89,11 @@ pip install -r requirements.txt
 Copy the example below to a `.env` file in the project root and adjust as needed:
 
 ```dotenv
-SECRET_KEY=change-me-in-production
+# Required for production settings / docker compose (50+ random chars):
+#   python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+SECRET_KEY=
 ALLOWED_HOSTS=localhost,127.0.0.1
+# CSRF_TRUSTED_ORIGINS=https://talos.example.com
 REDIS_URL=redis://localhost:6379/0
 
 # Optional: PostgreSQL (production)
@@ -153,7 +162,12 @@ pip install daphne psycopg2-binary
 daphne -b 0.0.0.0 -p 8000 talos_dashboard.asgi:application
 ```
 
-Set `DJANGO_SETTINGS_MODULE=talos_dashboard.settings.production` (or base) and configure a proper database via `DATABASE_URL`. Collect static files:
+Set `DJANGO_SETTINGS_MODULE=talos_dashboard.settings.production`. It refuses to start
+without a strong `SECRET_KEY` and explicit `ALLOWED_HOSTS`, sets `DEBUG=False` and
+marks cookies `Secure` (serve it over HTTPS, e.g. behind a TLS-terminating reverse
+proxy with `DJANGO_BEHIND_PROXY=true`). The Docker Compose file uses these settings
+and requires `SECRET_KEY`, `ALLOWED_HOSTS` and `DJANGO_SUPERUSER_PASSWORD` to be set.
+Collect static files:
 
 ```bash
 python manage.py collectstatic --noinput
@@ -167,8 +181,16 @@ Settings are in `talos_dashboard/settings/base.py`. The following environment va
 
 | Variable | Default | Description |
 |---|---|---|
-| `SECRET_KEY` | insecure default | Django secret key — **must** be changed in production |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated allowed hosts |
+| `SECRET_KEY` | none (random per run in development) | Django secret key — **required** in production (50+ chars) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated allowed hosts (also used to validate WebSocket `Origin`) |
+| `CSRF_TRUSTED_ORIGINS` | empty | Comma-separated trusted origins, e.g. `https://talos.example.com` |
+| `LOGIN_MAX_FAILURES` | `5` | Failed logins (per user + IP) before lockout |
+| `LOGIN_LOCKOUT_SECONDS` | `900` | Lockout duration in seconds |
+| `SESSION_COOKIE_AGE` | `28800` | Session lifetime in seconds |
+| `DJANGO_SECURE_COOKIES` | `true` | Production only: `Secure` flag on session/CSRF cookies |
+| `DJANGO_SECURE_SSL_REDIRECT` | `false` | Production only: redirect HTTP → HTTPS |
+| `DJANGO_SECURE_HSTS_SECONDS` | `0` | Production only: HSTS max-age |
+| `DJANGO_BEHIND_PROXY` | `false` | Production only: trust `X-Forwarded-Proto` from the reverse proxy |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis URL (broker + channel layer) |
 
 ### LDAP (optional — enabled when `LDAP_SERVER_URI` is set)
@@ -203,8 +225,25 @@ Settings are in `talos_dashboard/settings/base.py`. The following environment va
 
 - All `talosctl` commands use `subprocess` with `shell=False`
 - Talosconfig is written to a temporary file (`/tmp`, mode `0o600`) and deleted after use
-- CSRF protection is active on all POST endpoints
-- Role checks are enforced via decorators on every view
+- CSRF protection is active on all POST endpoints (logout is POST-only)
+- Role checks are enforced via decorators on every view; talosconfig/kubeconfig
+  downloads are admin-only, machine config access requires operator
+- Objects are addressed by random UUIDs in URLs and WebSocket paths, not sequential IDs
+- WebSocket connections are rejected unless the `Origin` matches `ALLOWED_HOSTS`
+- Values passed to `talosctl` (service names, image URLs) can never start with `-`
+- Repeated failed logins are locked out per user + IP
+
+## Project Status
+
+**Not production ready.** Known limitations include:
+
+- Talosconfig contents (cluster admin credentials) are stored **unencrypted** in the database
+- Only SQLite is wired up; `DATABASE_URL` / PostgreSQL is not supported by the settings yet
+- Login lockout uses the local in-process cache; it is not shared between workers
+- No audit log of who viewed or downloaded credentials
+- Node operations run synchronously inside the web request
+- The Compose setup runs Redis without authentication
+- No independent security review has been performed
 
 ## URL Structure
 
@@ -212,14 +251,14 @@ Settings are in `talos_dashboard/settings/base.py`. The following environment va
 |---|---|
 | `/` | Dashboard overview |
 | `/clusters/` | Cluster list |
-| `/clusters/<pk>/` | Cluster detail with live events |
-| `/clusters/<pk>/nodes/<ip>/` | Node detail and operations |
-| `/clusters/<pk>/nodes/<ip>/machineconfig/` | Machine config editor |
+| `/clusters/<uuid>/` | Cluster detail with live events |
+| `/clusters/<uuid>/nodes/<ip>/` | Node detail and operations |
+| `/clusters/<uuid>/nodes/<ip>/machineconfig/` | Machine config editor |
 | `/upgrades/image/` | Image upgrade |
 | `/upgrades/k8s/` | Kubernetes upgrade |
 | `/upgrades/jobs/` | Upgrade job list |
 | `/patches/` | Patch template list |
-| `/patches/<pk>/apply/` | Apply patch to cluster |
+| `/patches/<uuid>/apply/` | Apply patch to cluster |
 | `/patches/jobs/` | Patch job history |
 | `/accounts/login/` | Login |
 
@@ -227,10 +266,10 @@ Settings are in `talos_dashboard/settings/base.py`. The following environment va
 
 | Path | Description |
 |---|---|
-| `ws/clusters/<id>/events/` | Live cluster events |
-| `ws/clusters/<id>/nodes/<ip>/logs/<service>/` | Node service logs |
-| `ws/upgrades/jobs/<id>/progress/` | Upgrade job progress |
-| `ws/patches/jobs/<id>/progress/` | Patch job progress |
+| `ws/clusters/<uuid>/events/` | Live cluster events |
+| `ws/clusters/<uuid>/nodes/<ip>/logs/<service>/` | Node service logs |
+| `ws/upgrades/jobs/<uuid>/progress/` | Upgrade job progress |
+| `ws/patches/jobs/<uuid>/progress/` | Patch job progress |
 
 ## Development
 
